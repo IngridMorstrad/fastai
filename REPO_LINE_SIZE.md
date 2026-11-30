@@ -57,7 +57,7 @@
     173 ./fastai/text/models/core.py
       1 ./fastai/text/models/__init__.py
      13 ./fastai/torch_basics.py
-    903 ./fastai/torch_core.py
+    899 ./fastai/torch_core.py
       7 ./fastai/torch_imports.py
       9 ./fastai/vision/all.py
    1266 ./fastai/vision/augment.py
@@ -106,5 +106,5 @@
     573 ./tests/test_text_core.py
     527 ./tests/test_torch_core.py
     106 ./tests/_tracker_test_helpers.py
-  24760 total
+  24756 total
 ```
