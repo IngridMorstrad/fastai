@@ -670,21 +670,6 @@ def dihedral_mat(
                       ys*m1,  ys*m0,  t0(xs)).float()
 
 # %% ../../nbs/09_vision.augment.ipynb 154
-@patch
-def dihedral_batch(x: TensorImage|TensorMask|TensorPoint|TensorBBox, 
-    p=0.5, # Probability of applying dihedral
-    draw:int|MutableSequence|callable=None, # Custom dihedrals instead of random
-    size:int|tuple=None, # Output size, duplicated if one value is specified
-    mode:str='bilinear', # PyTorch `F.grid_sample` interpolation applied to `x`
-    pad_mode=None, # Padding applied to `x`
-    batch=False, # Apply identical dihedral to entire batch
-    align_corners=True # PyTorch `F.grid_sample` align_corners
-):
-    x0,mode,pad_mode = _get_default(x, mode, pad_mode)
-    mat = _prepare_mat(x, dihedral_mat(x0, p=p, draw=draw, batch=batch))
-    return x.affine_coord(mat=mat, sz=size, mode=mode, pad_mode=pad_mode, align_corners=align_corners)
-
-# %% ../../nbs/09_vision.augment.ipynb 155
 class Dihedral(AffineCoordTfm):
     "Apply a random dihedral transformation to a batch of images with a probability `p`"
     def __init__(self, 
@@ -699,7 +684,7 @@ class Dihedral(AffineCoordTfm):
         f = partial(dihedral_mat, p=p, draw=draw, batch=batch)
         super().__init__(aff_fs=f, size=size, mode=mode, pad_mode=pad_mode, align_corners=align_corners)
 
-# %% ../../nbs/09_vision.augment.ipynb 160
+# %% ../../nbs/09_vision.augment.ipynb 158
 class DeterministicDihedral(Dihedral):
     def __init__(self, 
         size:int|tuple=None, # Output size, duplicated if one value is specified
@@ -710,7 +695,7 @@ class DeterministicDihedral(Dihedral):
         "Flip the batch every other call"
         super().__init__(p=1., draw=DeterministicDraw(list(range(8))), pad_mode=pad_mode, align_corners=align_corners)
 
-# %% ../../nbs/09_vision.augment.ipynb 164
+# %% ../../nbs/09_vision.augment.ipynb 162
 def rotate_mat(
     x:Tensor, # Input `Tensor` 
     max_deg:int=10, # Maximum degree of rotation
@@ -725,7 +710,7 @@ def rotate_mat(
     return affine_mat(thetas.cos(), thetas.sin(), t0(thetas),
                      -thetas.sin(), thetas.cos(), t0(thetas))
 
-# %% ../../nbs/09_vision.augment.ipynb 165
+# %% ../../nbs/09_vision.augment.ipynb 163
 @patch
 @delegates(rotate_mat)
 def rotate(x: TensorImage|TensorMask|TensorPoint|TensorBBox, 
@@ -739,7 +724,7 @@ def rotate(x: TensorImage|TensorMask|TensorPoint|TensorBBox,
     mat = _prepare_mat(x, rotate_mat(x0, **kwargs))
     return x.affine_coord(mat=mat, sz=size, mode=mode, pad_mode=pad_mode, align_corners=align_corners)
 
-# %% ../../nbs/09_vision.augment.ipynb 166
+# %% ../../nbs/09_vision.augment.ipynb 164
 class Rotate(AffineCoordTfm):
     "Apply a random rotation of at most `max_deg` with probability `p` to a batch of images"
     def __init__(self, 
@@ -755,7 +740,7 @@ class Rotate(AffineCoordTfm):
         aff_fs = partial(rotate_mat, max_deg=max_deg, p=p, draw=draw, batch=batch)
         super().__init__(aff_fs=aff_fs, size=size, mode=mode, pad_mode=pad_mode, align_corners=align_corners)
 
-# %% ../../nbs/09_vision.augment.ipynb 171
+# %% ../../nbs/09_vision.augment.ipynb 169
 def zoom_mat(
     x:Tensor, # Input `Tensor` 
     min_zoom:float=1., # Minimum zoom 
@@ -781,7 +766,7 @@ def zoom_mat(
     return affine_mat(s,     t0(s), col_c,
                       t0(s), s,     row_c)
 
-# %% ../../nbs/09_vision.augment.ipynb 172
+# %% ../../nbs/09_vision.augment.ipynb 170
 @patch
 @delegates(zoom_mat)
 def zoom(x: TensorImage|TensorMask|TensorPoint|TensorBBox, 
@@ -794,7 +779,7 @@ def zoom(x: TensorImage|TensorMask|TensorPoint|TensorBBox,
     x0,mode,pad_mode = _get_default(x, mode, pad_mode)
     return x.affine_coord(mat=zoom_mat(x0, **kwargs)[:,:2], sz=size, mode=mode, pad_mode=pad_mode, align_corners=align_corners)
 
-# %% ../../nbs/09_vision.augment.ipynb 173
+# %% ../../nbs/09_vision.augment.ipynb 171
 class Zoom(AffineCoordTfm):
     "Apply a random zoom of at most `max_zoom` with probability `p` to a batch of images"
     def __init__(self,
@@ -813,11 +798,11 @@ class Zoom(AffineCoordTfm):
         aff_fs = partial(zoom_mat, min_zoom=min_zoom, max_zoom=max_zoom, p=p, draw=draw, draw_x=draw_x, draw_y=draw_y, batch=batch)
         super().__init__(aff_fs, size=size, mode=mode, pad_mode=pad_mode, align_corners=align_corners)
 
-# %% ../../nbs/09_vision.augment.ipynb 178
+# %% ../../nbs/09_vision.augment.ipynb 176
 def solve(A,B):
     return torch.linalg.solve(A,B)
 
-# %% ../../nbs/09_vision.augment.ipynb 179
+# %% ../../nbs/09_vision.augment.ipynb 177
 def find_coeffs(
     p1:Tensor, # Original points
     p2:Tensor, # Target points
@@ -834,7 +819,7 @@ def find_coeffs(
     B = p1.view(p1.shape[0], 8, 1)
     return solve(A,B)
 
-# %% ../../nbs/09_vision.augment.ipynb 180
+# %% ../../nbs/09_vision.augment.ipynb 178
 def apply_perspective(
     coords:Tensor, # Original coordinates 
     coeffs:Tensor # Warping transformation matrice
@@ -848,7 +833,7 @@ def apply_perspective(
     coords = coords1/coords1[...,2].unsqueeze(-1)
     return coords[...,:2].view(*sz)
 
-# %% ../../nbs/09_vision.augment.ipynb 181
+# %% ../../nbs/09_vision.augment.ipynb 179
 class _WarpCoord():
     def __init__(self, magnitude=0.2, p=0.5, draw_x=None, draw_y=None, batch=False):
         store_attr()
@@ -871,7 +856,7 @@ class _WarpCoord():
         coeffs = find_coeffs(self.targ_pts, self.orig_pts) if invert else find_coeffs(self.orig_pts, self.targ_pts)
         return apply_perspective(x, coeffs)
 
-# %% ../../nbs/09_vision.augment.ipynb 182
+# %% ../../nbs/09_vision.augment.ipynb 180
 @patch
 @delegates(_WarpCoord.__init__)
 def warp(x:TensorImage|TensorMask|TensorPoint|TensorBBox, 
@@ -886,7 +871,7 @@ def warp(x:TensorImage|TensorMask|TensorPoint|TensorBBox,
     coord_tfm.before_call(x0)
     return x.affine_coord(coord_tfm=coord_tfm, sz=size, mode=mode, pad_mode=pad_mode, align_corners=align_corners)
 
-# %% ../../nbs/09_vision.augment.ipynb 185
+# %% ../../nbs/09_vision.augment.ipynb 183
 class Warp(AffineCoordTfm):
     "Apply perspective warping with `magnitude` and `p` on a batch of matrices"
     def __init__(self, 
@@ -904,11 +889,11 @@ class Warp(AffineCoordTfm):
         coord_fs = _WarpCoord(magnitude=magnitude, p=p, draw_x=draw_x, draw_y=draw_y, batch=batch)
         super().__init__(coord_fs=coord_fs, size=size, mode=mode, pad_mode=pad_mode, align_corners=align_corners )
 
-# %% ../../nbs/09_vision.augment.ipynb 193
+# %% ../../nbs/09_vision.augment.ipynb 191
 @patch
 def lighting(x: TensorImage, func): return torch.sigmoid(func(logit(x)))
 
-# %% ../../nbs/09_vision.augment.ipynb 199
+# %% ../../nbs/09_vision.augment.ipynb 197
 class SpaceTfm(RandTransform):
     "Apply `fs` to the logits"
     order = 40
@@ -937,7 +922,7 @@ class SpaceTfm(RandTransform):
 
     def encodes(self,x:TensorImage): return self.space_fn(x,partial(compose_tfms, tfms=self.fs))
 
-# %% ../../nbs/09_vision.augment.ipynb 201
+# %% ../../nbs/09_vision.augment.ipynb 199
 class LightingTfm(SpaceTfm):
     "Apply `fs` to the logits"
     order = 40
@@ -947,7 +932,7 @@ class LightingTfm(SpaceTfm):
     ):
         super().__init__(fs, TensorImage.lighting, **kwargs)
 
-# %% ../../nbs/09_vision.augment.ipynb 203
+# %% ../../nbs/09_vision.augment.ipynb 201
 class _BrightnessLogit():
     def __init__(self, max_lighting=0.2, p=0.75, draw=None, batch=False): store_attr()
 
@@ -960,7 +945,7 @@ class _BrightnessLogit():
 
     def __call__(self, x): return x.add_(logit(self.change[:,None,None,None]))
 
-# %% ../../nbs/09_vision.augment.ipynb 204
+# %% ../../nbs/09_vision.augment.ipynb 202
 @patch
 @delegates(_BrightnessLogit.__init__)
 def brightness(x: TensorImage, **kwargs):
@@ -968,7 +953,7 @@ def brightness(x: TensorImage, **kwargs):
     func.before_call(x)
     return x.lighting(func)
 
-# %% ../../nbs/09_vision.augment.ipynb 205
+# %% ../../nbs/09_vision.augment.ipynb 203
 class Brightness(LightingTfm):
     def __init__(self, 
         max_lighting:float=0.2, # Maximum scale of changing brightness
@@ -980,7 +965,7 @@ class Brightness(LightingTfm):
         store_attr()
         super().__init__(_BrightnessLogit(max_lighting, p, draw, batch))
 
-# %% ../../nbs/09_vision.augment.ipynb 211
+# %% ../../nbs/09_vision.augment.ipynb 209
 class _ContrastLogit():
     def __init__(self, max_lighting=0.2, p=0.75, draw=None, batch=False): store_attr()
 
@@ -994,7 +979,7 @@ class _ContrastLogit():
 
     def __call__(self, x): return x.mul_(self.change[:,None,None,None])
 
-# %% ../../nbs/09_vision.augment.ipynb 212
+# %% ../../nbs/09_vision.augment.ipynb 210
 @patch
 @delegates(_ContrastLogit.__init__)
 def contrast(x: TensorImage, **kwargs):
@@ -1002,7 +987,7 @@ def contrast(x: TensorImage, **kwargs):
     func.before_call(x)
     return x.lighting(func)
 
-# %% ../../nbs/09_vision.augment.ipynb 213
+# %% ../../nbs/09_vision.augment.ipynb 211
 class Contrast(LightingTfm):
     "Apply change in contrast of `max_lighting` to batch of images with probability `p`."
     def __init__(self,
@@ -1014,12 +999,12 @@ class Contrast(LightingTfm):
         store_attr()
         super().__init__(_ContrastLogit(max_lighting, p, draw, batch))
 
-# %% ../../nbs/09_vision.augment.ipynb 218
+# %% ../../nbs/09_vision.augment.ipynb 216
 def grayscale(x):
     "Tensor to grayscale tensor. Uses the ITU-R 601-2 luma transform. "
     return (x*torch.tensor([0.2989,0.5870,0.1140],device=x.device)[...,None,None]).sum(1)[:,None]
 
-# %% ../../nbs/09_vision.augment.ipynb 221
+# %% ../../nbs/09_vision.augment.ipynb 219
 class _SaturationLogit():
     def __init__(self, max_lighting=0.2, p=0.75, draw=None, batch=False): store_attr()
 
@@ -1038,7 +1023,7 @@ class _SaturationLogit():
         x.mul_(self.change[:,None,None,None])
         return x.add_(gs)
 
-# %% ../../nbs/09_vision.augment.ipynb 222
+# %% ../../nbs/09_vision.augment.ipynb 220
 @patch
 @delegates(_SaturationLogit.__init__)
 def saturation(x: TensorImage, **kwargs):
@@ -1046,7 +1031,7 @@ def saturation(x: TensorImage, **kwargs):
     func.before_call(x)
     return x.lighting(func)
 
-# %% ../../nbs/09_vision.augment.ipynb 223
+# %% ../../nbs/09_vision.augment.ipynb 221
 class Saturation(LightingTfm):
     "Apply change in saturation of `max_lighting` to batch of images with probability `p`."
     # Ref: https://pytorch.org/docs/stable/torchvision/transforms.html#torchvision.transforms.functional.adjust_saturation
@@ -1059,7 +1044,7 @@ class Saturation(LightingTfm):
         store_attr()
         super().__init__(_SaturationLogit(max_lighting, p, draw, batch))
 
-# %% ../../nbs/09_vision.augment.ipynb 230
+# %% ../../nbs/09_vision.augment.ipynb 228
 def rgb2hsv(
     img:Tensor # Batch of images `Tensor`in RGB
 ):
@@ -1087,7 +1072,7 @@ def rgb2hsv(
 
     return torch.stack((h, s, maxc),dim=1)
 
-# %% ../../nbs/09_vision.augment.ipynb 231
+# %% ../../nbs/09_vision.augment.ipynb 229
 def hsv2rgb(
     img:Tensor, # Batch of images `Tensor in HSV`
 ):
@@ -1111,17 +1096,17 @@ def hsv2rgb(
 
     return torch.einsum("nijk, nxijk -> nxjk", mask.to(dtype=img.dtype), a4)
 
-# %% ../../nbs/09_vision.augment.ipynb 233
+# %% ../../nbs/09_vision.augment.ipynb 231
 @patch
 def hsv(x: TensorImage, func): return TensorImage(hsv2rgb(func(rgb2hsv(x))))
 
-# %% ../../nbs/09_vision.augment.ipynb 234
+# %% ../../nbs/09_vision.augment.ipynb 232
 class HSVTfm(SpaceTfm):
     "Apply `fs` to the images in HSV space"
     def __init__(self, fs, **kwargs):
         super().__init__(fs, TensorImage.hsv, **kwargs)
 
-# %% ../../nbs/09_vision.augment.ipynb 238
+# %% ../../nbs/09_vision.augment.ipynb 236
 class _Hue():
     def __init__(self, max_hue=0.1, p=0.75, draw=None, batch=False): store_attr()
 
@@ -1139,7 +1124,7 @@ class _Hue():
         h = h % 1.0
         return x.set_(torch.stack((h, s, v),dim=1))
 
-# %% ../../nbs/09_vision.augment.ipynb 239
+# %% ../../nbs/09_vision.augment.ipynb 237
 @patch
 @delegates(_Hue.__init__)
 def hue(x: TensorImage, **kwargs):
@@ -1147,7 +1132,7 @@ def hue(x: TensorImage, **kwargs):
     func.before_call(x)
     return TensorImage(x.hsv(func))
 
-# %% ../../nbs/09_vision.augment.ipynb 240
+# %% ../../nbs/09_vision.augment.ipynb 238
 class Hue(HSVTfm):
     "Apply change in hue of `max_hue` to batch of images with probability `p`."
     # Ref: https://pytorch.org/docs/stable/torchvision/transforms.html#torchvision.transforms.functional.adjust_hue
@@ -1159,7 +1144,7 @@ class Hue(HSVTfm):
     ):
         super().__init__(_Hue(max_hue, p, draw, batch))
 
-# %% ../../nbs/09_vision.augment.ipynb 246
+# %% ../../nbs/09_vision.augment.ipynb 244
 def cutout_gaussian(
     x:Tensor, # Input image 
     areas:list # List of areas to cutout. Order rl,rh,cl,ch
@@ -1169,7 +1154,7 @@ def cutout_gaussian(
     for rl,rh,cl,ch in areas: x[..., rl:rh, cl:ch].normal_()
     return x
 
-# %% ../../nbs/09_vision.augment.ipynb 248
+# %% ../../nbs/09_vision.augment.ipynb 246
 def norm_apply_denorm(
     x:Tensor, # Input Image 
     f:callable, # Function to apply 
@@ -1179,13 +1164,13 @@ def norm_apply_denorm(
     y = f(nrm(x.clone()))
     return nrm.decode(y).clamp(0,1)
 
-# %% ../../nbs/09_vision.augment.ipynb 251
+# %% ../../nbs/09_vision.augment.ipynb 249
 def _slice(area, sz):
     bound = int(round(math.sqrt(area)))
     loc = random.randint(0, max(sz-bound, 0))
     return loc,loc+bound
 
-# %% ../../nbs/09_vision.augment.ipynb 252
+# %% ../../nbs/09_vision.augment.ipynb 250
 class RandomErasing(RandTransform):
     "Randomly selects a rectangle region in an image and randomizes its pixels."
     order = 100 # After Normalize
@@ -1212,7 +1197,7 @@ class RandomErasing(RandTransform):
         areas = [self._bounds(area, img_h, img_w) for _ in range(count)]
         return cutout_gaussian(x, areas)
 
-# %% ../../nbs/09_vision.augment.ipynb 257
+# %% ../../nbs/09_vision.augment.ipynb 255
 def _compose_same_tfms(tfms):
     tfms = L(tfms)
     if len(tfms) == 0: return None
@@ -1220,7 +1205,7 @@ def _compose_same_tfms(tfms):
     for tfm in tfms[1:]: res.compose(tfm)
     return res
 
-# %% ../../nbs/09_vision.augment.ipynb 258
+# %% ../../nbs/09_vision.augment.ipynb 256
 def setup_aug_tfms(tfms):
     "Go through `tfms` and combines together affine/coord or lighting transforms"
     aff_tfms = [tfm for tfm in tfms if isinstance(tfm, AffineCoordTfm)]
@@ -1232,7 +1217,7 @@ def setup_aug_tfms(tfms):
     if lig_tfm is not None: res.append(lig_tfm)
     return res + others
 
-# %% ../../nbs/09_vision.augment.ipynb 262
+# %% ../../nbs/09_vision.augment.ipynb 260
 def aug_transforms(
     mult:float=1.0, # Multiplication applying to `max_rotate`,`max_lighting`,`max_warp`
     do_flip:bool=True, # Random flipping
