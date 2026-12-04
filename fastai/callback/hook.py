@@ -233,7 +233,7 @@ class ActivationStats(HookCallback):
         self.stats = L()
 
     def hook(self, m, i, o):
-        if isinstance(o, tuple): return self.hook_multi_ouput(o)
+        if isinstance(o, (tuple,list)): return self.hook_multi_ouput(o)
         o = o.float()
         res = {'mean': o.mean().item(), 'std': o.std().item(),
                'near_zero': (o<=0.05).long().sum().item()/o.numel()}
@@ -241,7 +241,7 @@ class ActivationStats(HookCallback):
         return res
     
     def hook_multi_ouput(self,o_tuple):
-        "For outputs of RNN which are [nested] tuples of tensors"
+        "For outputs of RNN which are [nested] tuples/lists of tensors"
         res = []
         for o in self._flatten_tuple(o_tuple):
             if not(isinstance(o, Tensor)): continue
@@ -249,10 +249,10 @@ class ActivationStats(HookCallback):
         return res
 
     def _flatten_tuple(self, o_tuple):
-        "Recursively flatten a [nested] tuple"
+        "Recursively flatten a [nested] tuple/list"
         res = []
         for it in o_tuple:
-            if isinstance(it, tuple): res += self._flatten_tuple(it)
+            if isinstance(it, (tuple,list)): res += self._flatten_tuple(it)
             else: res += [it]
         return tuple(res)
 
