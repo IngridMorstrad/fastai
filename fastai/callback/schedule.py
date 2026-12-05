@@ -8,8 +8,8 @@ from ..basics import *
 
 # %% auto 0
 __all__ = ['annealer', 'sched_lin', 'sched_cos', 'sched_no', 'sched_exp', 'SchedLin', 'SchedCos', 'SchedNo', 'SchedExp',
-           'SchedPoly', 'combine_scheds', 'combined_cos', 'ParamScheduler', 'LRFinder', 'valley', 'slide', 'minimum',
-           'steep', 'SuggestionMethod']
+           'SchedPoly', 'combine_scheds', 'combined_cos', 'ParamScheduler', 'multi_task_losses', 'LRFinder', 'valley',
+           'slide', 'minimum', 'steep', 'SuggestionMethod']
 
 # %% ../../nbs/14_callback.schedule.ipynb 3
 _all_ = ['SuggestionMethod']
@@ -153,6 +153,29 @@ def fine_tune(self:Learner, epochs, base_lr=2e-3, freeze_epochs=1, lr_mult=100,
     self.fit_one_cycle(epochs, slice(base_lr/lr_mult, base_lr), pct_start=pct_start, div=div, **kwargs)
 
 # %% ../../nbs/14_callback.schedule.ipynb 67
+def multi_task_losses(loss_func):
+    """Return a `dict` of the latest per-component losses if `loss_func` is multi-task, else `None`.
+
+    A loss function is treated as multi-task when it advertises named components via the
+    duck-typed contract: a `loss_names` (`list[str]`) attribute marks it as multi-task, and the
+    latest per-component values are read from `loss_components` (a `dict` name->tensor/number) if
+    present, else from a `last_losses` attribute/callable returning such a `dict` (or a sequence
+    aligned with `loss_names`). When the contract is absent this returns `None` and callers leave
+    the single-loss behaviour untouched."""
+    names = getattr(loss_func, 'loss_names', None)
+    if not names: return None
+    comps = getattr(loss_func, 'loss_components', None)
+    if comps is None:
+        comps = getattr(loss_func, 'last_losses', None)
+        if callable(comps): comps = comps()
+    if comps is None: return None
+    if not hasattr(comps, 'items'):  # a positional sequence MUST align 1:1 with `loss_names`
+        comps = list(comps)
+        if len(comps) != len(names):
+            raise ValueError(f'multi-task loss: got {len(comps)} per-component values for {len(names)} `loss_names` ({list(names)}); a positional sequence must align 1:1 with `loss_names`')
+        comps = dict(zip(names, comps))
+    return {str(n): (v.item() if hasattr(v, 'item') else float(v)) for n,v in comps.items()}
+
 @docs
 class LRFinder(ParamScheduler):
     "Training with exponentially growing learning rate"
@@ -170,28 +193,38 @@ class LRFinder(ParamScheduler):
         self.tmp_p = Path(self.tmp_d.name).stem
         self.learn.save(f'{self.tmp_p}/_tmp')
         self.best_loss = float('inf')
+        self.multi_losses = {}
 
     def before_batch(self): self._update_val(self.train_iter/self.num_it)
 
     def after_batch(self):
         super().after_batch()
+        self._record_multi_loss()
         if self.smooth_loss < self.best_loss: self.best_loss = self.smooth_loss
         if self.smooth_loss > 4*self.best_loss and self.stop_div: raise CancelFitException()
         if self.train_iter >= self.num_it: raise CancelFitException()
+
+    def _record_multi_loss(self):
+        "Append the latest per-component losses of a multi-task `loss_func` to `self.multi_losses`"
+        if len(self.learn.yb) == 0: return  # match Recorder.after_batch: no lr/loss recorded on empty batches
+        comps = multi_task_losses(self.loss_func)
+        if comps is None: return
+        for name,val in comps.items(): self.multi_losses.setdefault(name, []).append(val)
 
     def before_validate(self): raise CancelValidException()
 
     def after_fit(self):
         self.learn.opt.zero_grad() # Needed before detaching the optimizer for future fits
+        if self.multi_losses and hasattr(self.learn, 'recorder'): self.recorder.multi_losses = self.multi_losses
         tmp_f = self.path/self.model_dir/self.tmp_p/'_tmp.pth'
         if tmp_f.exists():
             self.learn.load(f'{self.tmp_p}/_tmp', with_opt=True)
             self.tmp_d.cleanup()
 
-    _docs = {"before_fit": "Initialize container for hyper-parameters and save the model",
+    _docs = {"before_fit": "Initialize container for hyper-parameters, per-task losses and save the model",
              "before_batch": "Set the proper hyper-parameters in the optimizer",
-             "after_batch": "Record hyper-parameters of this batch and potentially stop training",
-             "after_fit": "Save the hyper-parameters in the recorder if there is one and load the original model",
+             "after_batch": "Record hyper-parameters (and per-task losses) of this batch and potentially stop training",
+             "after_fit": "Save the hyper-parameters (and per-task losses) in the recorder if there is one and load the original model",
              "before_validate": "Skip the validation part of training"}
 
 # %% ../../nbs/14_callback.schedule.ipynb 78
@@ -250,12 +283,20 @@ def steep(lrs:list, losses:list, num_it:int) -> (float, tuple):
 
 # %% ../../nbs/14_callback.schedule.ipynb 88
 @patch
-def plot_lr_find(self:Recorder, skip_end=5, return_fig=True, suggestions=None, nms=None, **kwargs):
+def plot_lr_find(self:Recorder, skip_end=5, return_fig=True, suggestions=None, nms=None, show_multi_loss=True, **kwargs):
     "Plot the result of an LR Finder test (won't work if you didn't do `learn.lr_find()` before)"
     lrs    = self.lrs    if skip_end==0 else self.lrs   [:-skip_end]
     losses = self.losses if skip_end==0 else self.losses[:-skip_end]
+    multi_losses = getattr(self, 'multi_losses', None)
+    draw_multi = bool(show_multi_loss and multi_losses)
     fig, ax = plt.subplots(1,1)
-    ax.plot(lrs, losses)
+    ax.plot(lrs, losses, label='loss' if draw_multi else None)
+    if draw_multi:
+        for nm,series in multi_losses.items():
+            sub = series if skip_end==0 else series[:-skip_end]
+            k = min(len(lrs), len(sub))  # align each sub-loss to the (possibly trimmed) lr axis
+            ax.plot(lrs[:k], sub[:k], label=nm)
+        ax.legend(loc='best')
     ax.set_ylabel("Loss")
     ax.set_xlabel("Learning Rate")
     ax.set_xscale('log')
