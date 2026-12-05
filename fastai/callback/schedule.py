@@ -169,7 +169,11 @@ def multi_task_losses(loss_func):
         comps = getattr(loss_func, 'last_losses', None)
         if callable(comps): comps = comps()
     if comps is None: return None
-    if not hasattr(comps, 'items'): comps = dict(zip(names, comps))  # sequence aligned with `loss_names`
+    if not hasattr(comps, 'items'):  # a positional sequence MUST align 1:1 with `loss_names`
+        comps = list(comps)
+        if len(comps) != len(names):
+            raise ValueError(f'multi-task loss: got {len(comps)} per-component values for {len(names)} `loss_names` ({list(names)}); a positional sequence must align 1:1 with `loss_names`')
+        comps = dict(zip(names, comps))
     return {str(n): (v.item() if hasattr(v, 'item') else float(v)) for n,v in comps.items()}
 
 @docs
@@ -202,6 +206,7 @@ class LRFinder(ParamScheduler):
 
     def _record_multi_loss(self):
         "Append the latest per-component losses of a multi-task `loss_func` to `self.multi_losses`"
+        if len(self.learn.yb) == 0: return  # match Recorder.after_batch: no lr/loss recorded on empty batches
         comps = multi_task_losses(self.loss_func)
         if comps is None: return
         for name,val in comps.items(): self.multi_losses.setdefault(name, []).append(val)
