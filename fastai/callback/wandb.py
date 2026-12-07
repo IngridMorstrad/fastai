@@ -292,7 +292,6 @@ def wandb_process(x:TensorImage, y:TensorCategory|TensorMultiCategory, samples, 
 # %% ../../nbs/70_callback.wandb.ipynb 24
 @typedispatch
 def wandb_process(x:TensorImage, y:TensorMask, samples, outs, preds):
-    res = []
     codes = getattr(outs[0][0], 'codes', None)
     if codes is not None:
         class_labels = [{'name': name, 'id': id}  for id, name in enumerate(codes)] 

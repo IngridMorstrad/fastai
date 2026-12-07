@@ -75,7 +75,6 @@ class CaptumInterpretation():
     def _get_attributions(self,enc_data,metric,n_steps,nt_type,baseline_type,strides,sliding_window_shapes):
         # Get Baseline
         baseline=self.get_baseline_img(enc_data[0],baseline_type)
-        supported_metrics ={}
         if metric == 'IG':
             self._int_grads = self._int_grads if hasattr(self,'_int_grads') else IntegratedGradients(self.model)
             return self._int_grads.attribute(enc_data[0],baseline, target=enc_data[1], n_steps=200)
