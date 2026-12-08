@@ -27,7 +27,13 @@ jobs:
         run: |
           pip install "setuptools<72" wheel
           pip install --no-build-isolation git+https://github.com/fastai/fastcore.git@master
-          pip install --no-build-isolation git+https://github.com/fastai/nbdev.git@main
+          # Pin nbdev to 3.3.20: nbdev main's pyproject.toml declares the license as an SPDX
+          # string alongside license classifiers, which setuptools<72's metadata validator
+          # rejects ("project.license must be valid exactly by one definition"), breaking install.
+          # Pin execnb<0.4: execnb 0.4.x moved `ipython` to an optional extra, but nbdev 3.3.20
+          # imports IPython at import time, so the required ipython dep must come from execnb 0.3.x.
+          pip install "execnb<0.4"
+          pip install --no-build-isolation git+https://github.com/fastai/nbdev.git@3.3.20
           pip install --no-deps -e .
       - name: Check nbdev sync
         run: |
