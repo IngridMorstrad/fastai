@@ -435,6 +435,54 @@ def export(self:Learner, fname='export.pkl', pickle_module=pickle, pickle_protoc
     if state is not None: self.opt.load_state_dict(state)
     self.dls = old_dbunch
 
+# %% ../nbs/13a_learner.ipynb 103
+@patch
+def export_logs(self:Learner, fname='history', format='json', with_lr=True):
+    "Export the `Recorder`'s per-epoch training metrics to JSON and/or CSV under `self.path`"
+    import json, csv
+    if format not in ('json', 'csv', 'both'):
+        raise ValueError(f"Unsupported format {format!r}; expected one of 'json', 'csv', 'both'")
+    rec = self.recorder
+    values = getattr(rec, 'values', None)
+    if not values:
+        raise Exception("No training metrics to export; call fit/fit_one_cycle before export_logs()")
+    # metric_names is like ['epoch','train_loss','valid_loss',...,'time']; each row in
+    # `values` holds the metric values only (no epoch, no time). zip() stops at the shorter
+    # of the two, so the trailing 'time' column (absent from the row) is dropped naturally.
+    col_names = list(rec.metric_names)[1:]
+    def _scalar(v):
+        try: return float(v)
+        except (TypeError, ValueError): return str(v)
+    records = []
+    for epoch, row in enumerate(values):
+        rec_dict = {'epoch': epoch}
+        for name, val in zip(col_names, row): rec_dict[name] = _scalar(val)
+        records.append(rec_dict)
+    lrs = [float(lr) for lr in getattr(rec, 'lrs', [])] if with_lr else None
+    written = []
+    base = self.path/fname
+    if format in ('json', 'both'):
+        jpath = base.with_suffix('.json')
+        payload = {'records': records}
+        if with_lr: payload['lrs'] = lrs
+        with open(jpath, 'w') as f: json.dump(records if not with_lr else payload, f, indent=2)
+        written.append(jpath)
+    if format in ('csv', 'both'):
+        cpath = base.with_suffix('.csv')
+        header = ['epoch'] + [c for c in col_names if c != 'time']
+        with open(cpath, 'w', newline='') as f:
+            w = csv.DictWriter(f, fieldnames=header)
+            w.writeheader()
+            for r in records: w.writerow({k: r.get(k) for k in header})
+        written.append(cpath)
+        if with_lr and lrs:
+            lpath = self.path/f'{fname}_lrs.csv'
+            with open(lpath, 'w', newline='') as f:
+                w = csv.writer(f); w.writerow(['step', 'lr'])
+                for i, lr in enumerate(lrs): w.writerow([i, lr])
+            written.append(lpath)
+    return written[0] if len(written) == 1 else written
+
 # %% ../nbs/13a_learner.ipynb 104
 def load_learner(fname, cpu=True, pickle_module=pickle):
     "Load a `Learner` object in `fname`, by default putting it on the `cpu`"
