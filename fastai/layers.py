@@ -10,7 +10,7 @@ from .torch_core import *
 from torch.nn.utils import weight_norm, spectral_norm
 
 # %% auto 0
-__all__ = ['NormType', 'inplace_relu', 'Mish', 'Swish', 'module', 'Identity', 'Lambda', 'PartialLambda', 'Flatten',
+__all__ = ['NormType', 'Mish', 'Swish', 'module', 'Identity', 'Lambda', 'PartialLambda', 'Flatten',
            'ToTensorBase', 'View', 'ResizeBatch', 'Debugger', 'sigmoid_range', 'SigmoidRange', 'AdaptiveConcatPool1d',
            'AdaptiveConcatPool2d', 'PoolType', 'adaptive_pool', 'PoolFlatten', 'BatchNorm', 'InstanceNorm',
            'BatchNorm1dFlat', 'LinBnDrop', 'sigmoid', 'sigmoid_', 'vleaky_relu', 'init_default', 'init_linear',
@@ -449,9 +449,6 @@ class SimpleCNN(nn.Sequential):
 class ProdLayer(Module):
     "Merge a shortcut with the result of the module by multiplying them."
     def forward(self, x): return x * x.orig
-
-# %% ../nbs/01_layers.ipynb 129
-inplace_relu = partial(nn.ReLU, inplace=True)
 
 # %% ../nbs/01_layers.ipynb 130
 def SEModule(ch, reduction, act_cls=defaults.activation):
