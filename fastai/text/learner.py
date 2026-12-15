@@ -40,13 +40,6 @@ def match_embeds(
     if bias is not None: old_wgts['1.decoder.bias'] = new_bias
     return old_wgts
 
-# %% ../../nbs/37_text.learner.ipynb 12
-def _get_text_vocab(dls:DataLoaders) -> list:
-    "Get vocabulary from `DataLoaders`"
-    vocab = dls.vocab
-    if isinstance(vocab, L): vocab = vocab[0]
-    return vocab
-
 # %% ../../nbs/37_text.learner.ipynb 13
 def load_ignore_keys(
     model, # Model architecture
