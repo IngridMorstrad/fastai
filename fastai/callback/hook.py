@@ -91,7 +91,7 @@ def model_sizes(m, size=(64,64)):
 # %% ../../nbs/15_callback.hook.ipynb 46
 def num_features_model(m):
     "Return the number of output features for `m`."
-    sz,ch_in = 32,in_channels(m)
+    sz = 32
     while True:
         #Trying for a few sizes in case the model requires a big input size.
         try:
@@ -160,7 +160,7 @@ def layer_info(learn, *xb):
         batch = apply(lambda o:o[:1], xb)
         train_only_cbs = [cb for cb in learn.cbs if hasattr(cb, '_only_train_loop')]
         with learn.removed_cbs(train_only_cbs), learn.no_logging(), learn as l:
-            r = l.get_preds(dl=[batch], inner=True, reorder=False)
+            l.get_preds(dl=[batch], inner=True, reorder=False)
         return h.stored
 
 # %% ../../nbs/15_callback.hook.ipynb 66
