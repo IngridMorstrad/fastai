@@ -14,13 +14,14 @@ from fastai.vision.gradcam import GradCAM, GradCAMPP, show_gradcam, _find_last_c
 
 import matplotlib
 matplotlib.use('Agg')  # Non-interactive backend for testing
+import matplotlib.pyplot as plt
 
 
 # ============================================================
 # Helper: Simple CNN model for testing
 # ============================================================
 
-def _make_simple_cnn(in_channels=3, num_classes=10, spatial=32):
+def _make_simple_cnn(in_channels=3, num_classes=10):
     """Create a minimal CNN for testing: 2 conv layers + global avg pool + linear."""
     return nn.Sequential(
         nn.Conv2d(in_channels, 8, kernel_size=3, padding=1),
@@ -183,7 +184,6 @@ class TestShowGradcam:
     """Tests for the show_gradcam convenience function."""
 
     def test_returns_figure(self):
-        import matplotlib.pyplot as plt
         model = _make_simple_cnn(in_channels=3, num_classes=5)
         img = torch.randn(3, 32, 32)
         fig = show_gradcam(model, img, class_idx=0)
@@ -191,7 +191,6 @@ class TestShowGradcam:
         plt.close(fig)
 
     def test_with_4d_input(self):
-        import matplotlib.pyplot as plt
         model = _make_simple_cnn(in_channels=3, num_classes=5)
         img = torch.randn(1, 3, 32, 32)
         fig = show_gradcam(model, img, class_idx=0)
@@ -199,7 +198,6 @@ class TestShowGradcam:
         plt.close(fig)
 
     def test_gradcampp_method(self):
-        import matplotlib.pyplot as plt
         model = _make_simple_cnn(in_channels=3, num_classes=5)
         img = torch.randn(3, 32, 32)
         fig = show_gradcam(model, img, class_idx=0, method='gradcampp')
@@ -207,7 +205,6 @@ class TestShowGradcam:
         plt.close(fig)
 
     def test_grayscale_input(self):
-        import matplotlib.pyplot as plt
         model = _make_simple_cnn(in_channels=1, num_classes=5)
         img = torch.randn(1, 32, 32)
         fig = show_gradcam(model, img, class_idx=0)
@@ -216,7 +213,6 @@ class TestShowGradcam:
 
     def test_learner_like_object(self):
         """Test that an object with a .model attribute works."""
-        import matplotlib.pyplot as plt
         model = _make_simple_cnn(in_channels=3, num_classes=5)
 
         class FakeLearner:
@@ -230,7 +226,6 @@ class TestShowGradcam:
         plt.close(fig)
 
     def test_auto_class_idx(self):
-        import matplotlib.pyplot as plt
         model = _make_simple_cnn(in_channels=3, num_classes=5)
         img = torch.randn(3, 32, 32)
         fig = show_gradcam(model, img, class_idx=None)
