@@ -220,8 +220,9 @@ class Learner(GetAttr):
         self._do_grad_opt()
 
     def _set_device(self, b):
-        model_device = next(self.model.parameters()).device
         dls_device = getattr(self.dls, 'device', default_device())
+        model_param = next(self.model.parameters(), None)
+        model_device = dls_device if model_param is None else model_param.device
         if model_device == dls_device: return to_device(b, dls_device)
         else: return to_device(b, model_device)
 
