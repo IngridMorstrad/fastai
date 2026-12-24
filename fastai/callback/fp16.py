@@ -198,6 +198,7 @@ class NonNativeMixedPrecision(Callback):
         if self.dynamic and grad_overflow(self.model_pgs):
             self.loss_scale /= self.div_factor
             self.learn.loss_grad /= self.div_factor #to record correct loss
+            self.count = 0 #reset the scale-increase countdown after an overflow
             self.model.zero_grad()
             raise CancelBatchException() #skip step and zero_grad
         to_master_grads(self.model_pgs, self.master_pgs, self.flat_master)
