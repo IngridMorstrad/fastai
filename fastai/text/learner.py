@@ -71,7 +71,6 @@ def _rm_module(n:str):
 def clean_raw_keys(wgts:dict):
     keys = list(wgts.keys())
     for k in keys:
-        t = k.split('.module')
         if f'{_rm_module(k)}_raw' in keys: del wgts[k]
     return wgts
 

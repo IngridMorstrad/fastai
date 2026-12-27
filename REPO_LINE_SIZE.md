@@ -52,7 +52,7 @@
     381 ./fastai/text/core.py
     290 ./fastai/text/data.py
       1 ./fastai/text/__init__.py
-    305 ./fastai/text/learner.py
+    304 ./fastai/text/learner.py
     183 ./fastai/text/models/awdlstm.py
     173 ./fastai/text/models/core.py
       1 ./fastai/text/models/__init__.py
@@ -106,5 +106,5 @@
     573 ./tests/test_text_core.py
     527 ./tests/test_torch_core.py
     106 ./tests/_tracker_test_helpers.py
-  24760 total
+  24759 total
 ```
