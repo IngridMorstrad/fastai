@@ -25,8 +25,9 @@ jobs:
           python-version: '3.11'
       - name: Install dependencies
         run: |
-          pip install "setuptools<72" wheel
+          pip install "setuptools>=77,<81" wheel
           pip install --no-build-isolation git+https://github.com/fastai/fastcore.git@master
+          pip install "pyskills==0.0.58"
           pip install --no-build-isolation git+https://github.com/fastai/nbdev.git@main
           pip install --no-deps -e .
       - name: Check nbdev sync
