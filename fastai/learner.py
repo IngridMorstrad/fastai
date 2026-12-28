@@ -436,6 +436,32 @@ def export(self:Learner, fname='export.pkl', pickle_module=pickle, pickle_protoc
     self.dls = old_dbunch
 
 # %% ../nbs/13a_learner.ipynb 104
+@patch
+def to_onnx(self:Learner, fname='export.onnx', batch=None, dynamic_batch=True, input_names=None,
+            output_names=None, opset_version=None, **kwargs):
+    "Export `self.model` to ONNX at `self.path/fname`, tracing with a sample `batch` (or one from `self.dls`)"
+    if rank_distrib(): return # don't export if child proc
+    if batch is None:
+        try: batch = self.dls.one_batch()
+        except Exception as e:
+            raise ValueError("Could not get a sample batch from `self.dls`; pass `batch` explicitly to `to_onnx`.") from e
+    n_inp = getattr(self.dls, 'n_inp', 1 if len(batch)==1 else len(batch)-1)
+    xb = self._set_device(batch)[:n_inp]
+    input_names = ifnone(input_names, [f'input_{i}' for i in range(len(xb))])
+    output_names = ifnone(output_names, ['output'])
+    dynamic_axes = {n:{0:'batch'} for n in input_names+output_names} if dynamic_batch else None
+    fname = self.path/fname
+    was_training = self.model.training
+    self.model.eval()
+    try:
+        with torch.no_grad():
+            torch.onnx.export(self.model, tuple(xb), fname, input_names=input_names, output_names=output_names,
+                              dynamic_axes=dynamic_axes, opset_version=opset_version, **kwargs)
+    finally:
+        self.model.train(was_training)
+    return fname
+
+# %% ../nbs/13a_learner.ipynb 107
 def load_learner(fname, cpu=True, pickle_module=pickle):
     "Load a `Learner` object in `fname`, by default putting it on the `cpu`"
     distrib_barrier()
@@ -451,7 +477,7 @@ def load_learner(fname, cpu=True, pickle_module=pickle):
         elif hasattr(res, 'non_native_mixed_precision'): res = res.to_non_native_fp32()
     return res
 
-# %% ../nbs/13a_learner.ipynb 111
+# %% ../nbs/13a_learner.ipynb 114
 @docs
 class Metric():
     "Blueprint for defining a metric"
@@ -469,7 +495,7 @@ class Metric():
         accumulate="Use `learn` to update the state with new results",
         value="The value of the metric")
 
-# %% ../nbs/13a_learner.ipynb 118
+# %% ../nbs/13a_learner.ipynb 121
 class AvgMetric(Metric):
     "Average the values of `func` taking into account potential different batch sizes"
     def __init__(self, func):  self.func = func
@@ -483,7 +509,7 @@ class AvgMetric(Metric):
     @property
     def name(self):  return self.func.func.__name__ if hasattr(self.func, 'func') else  self.func.__name__
 
-# %% ../nbs/13a_learner.ipynb 122
+# %% ../nbs/13a_learner.ipynb 125
 class AvgLoss(Metric):
     "Average the losses taking into account potential different batch sizes"
     def reset(self):           self.total,self.count = 0.,0
@@ -496,7 +522,7 @@ class AvgLoss(Metric):
     @property
     def name(self):  return "loss"
 
-# %% ../nbs/13a_learner.ipynb 126
+# %% ../nbs/13a_learner.ipynb 129
 class AvgSmoothLoss(Metric):
     "Smooth average of the losses (exponentially weighted with `beta`)"
     def __init__(self, beta=0.98): self.beta = beta
@@ -507,7 +533,7 @@ class AvgSmoothLoss(Metric):
     @property
     def value(self): return self.val/(1-self.beta**self.count)
 
-# %% ../nbs/13a_learner.ipynb 129
+# %% ../nbs/13a_learner.ipynb 132
 class ValueMetric(Metric):
     "Use to include a pre-calculated metric value (for instance calculated in a `Callback`) and returned by `func`"
     def __init__(self, func, metric_name=None): store_attr('func, metric_name')
@@ -518,16 +544,16 @@ class ValueMetric(Metric):
     @property
     def name(self): return self.metric_name if self.metric_name else self.func.__name__
 
-# %% ../nbs/13a_learner.ipynb 133
+# %% ../nbs/13a_learner.ipynb 136
 from fastprogress.fastprogress import format_time
 
-# %% ../nbs/13a_learner.ipynb 134
+# %% ../nbs/13a_learner.ipynb 137
 def _maybe_item(t):
     t = t.value
     try: return t.item()
     except: return t
 
-# %% ../nbs/13a_learner.ipynb 135
+# %% ../nbs/13a_learner.ipynb 138
 class Recorder(Callback):
     "Callback that registers statistics (lr, loss and metrics) during training"
     _stateattrs=('lrs','iters','losses','values')
@@ -611,7 +637,7 @@ class Recorder(Callback):
             ax.legend()
         return ax
 
-# %% ../nbs/13a_learner.ipynb 136
+# %% ../nbs/13a_learner.ipynb 139
 add_docs(Recorder,
          before_train = "Reset loss and metrics state",
          after_train = "Log loss and metric values on the training set (if `self.training_metrics=True`)",
@@ -623,12 +649,12 @@ add_docs(Recorder,
 
 if Recorder not in defaults.callbacks: defaults.callbacks.append(Recorder)
 
-# %% ../nbs/13a_learner.ipynb 152
+# %% ../nbs/13a_learner.ipynb 155
 def _cast_tensor(x): 
     if isinstance(x, tuple): return tuple(_cast_tensor(x_) for x_ in x)
     else: return cast(x, Tensor) if isinstance(x,torch.Tensor) else x
 
-# %% ../nbs/13a_learner.ipynb 153
+# %% ../nbs/13a_learner.ipynb 156
 class CastToTensor(Callback):
     "Cast Subclassed Tensors to `Tensor`"
     order=9 # Right before MixedPrecision
@@ -636,10 +662,10 @@ class CastToTensor(Callback):
     def before_batch(self):
         self.learn.xb,self.learn.yb = _cast_tensor(self.learn.xb),_cast_tensor(self.learn.yb)
 
-# %% ../nbs/13a_learner.ipynb 155
+# %% ../nbs/13a_learner.ipynb 158
 if CastToTensor not in defaults.callbacks: defaults.callbacks.append(CastToTensor)
 
-# %% ../nbs/13a_learner.ipynb 185
+# %% ../nbs/13a_learner.ipynb 188
 @patch
 def freeze_to(self:Learner, n):
     if self.opt is None: self.create_opt()
@@ -657,7 +683,7 @@ add_docs(Learner,
          freeze="Freeze up to last parameter group",
          unfreeze="Unfreeze the entire model")
 
-# %% ../nbs/13a_learner.ipynb 189
+# %% ../nbs/13a_learner.ipynb 192
 @patch
 def tta(self:Learner, ds_idx=1, dl=None, n=4, item_tfms=None, batch_tfms=None, beta=0.25, use_max=False):
     "Return predictions on the `ds_idx` dataset or `dl` using Test Time Augmentation"
