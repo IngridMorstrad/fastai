@@ -104,7 +104,6 @@ def show_install(show_nvidia_smi:bool=False):
 
     rep.append(["\n=== Hardware ===", None])
 
-    gpu_total_mem = []
     nvidia_gpu_cnt = 0
     if smi:
         mem = nvidia_mem()
@@ -117,7 +116,7 @@ def show_install(show_nvidia_smi:bool=False):
         rep.append(["torch devices", torch_gpu_cnt])
         # information for each gpu
         for i in range(torch_gpu_cnt):
-            rep.append([f"  - gpu{i}", (f"{gpu_total_mem[i]}MB | " if gpu_total_mem else "") + torch.cuda.get_device_name(i)])
+            rep.append([f"  - gpu{i}", torch.cuda.get_device_name(i)])
     else:
         if nvidia_gpu_cnt:
             rep.append([f"Have {nvidia_gpu_cnt} GPU(s), but torch can't use them (check nvidia driver)", None])
