@@ -27,7 +27,12 @@ jobs:
         run: |
           pip install "setuptools<72" wheel
           pip install --no-build-isolation git+https://github.com/fastai/fastcore.git@master
-          pip install --no-build-isolation git+https://github.com/fastai/nbdev.git@main
+          # Pin nbdev to the last PyPI release before the pyproject.toml/octavo migration.
+          # nbdev@main HEAD ships a pyproject.toml whose [project.license] table is rejected
+          # by the CI-pinned setuptools<72 (metadata-generation-failed), which broke this job.
+          # 2.3.13 still uses settings.ini and installs cleanly under setuptools<72 with
+          # --no-build-isolation on Python 3.11.
+          pip install --no-build-isolation nbdev==2.3.13
           pip install --no-deps -e .
       - name: Check nbdev sync
         run: |
