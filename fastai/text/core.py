@@ -12,7 +12,8 @@ __all__ = ['UNK', 'PAD', 'BOS', 'EOS', 'FLD', 'TK_REP', 'TK_WREP', 'TK_UP', 'TK_
            'fn_lengths_pkl', 'eu_langs', 'SubwordTokenizer', 'spec_add_spaces', 'rm_useless_spaces', 'replace_rep',
            'replace_wrep', 'fix_html', 'replace_all_caps', 'replace_maj', 'lowercase', 'replace_space', 'BaseTokenizer',
            'SpacyTokenizer', 'TokenizeWithRules', 'tokenize1', 'parallel_tokenize', 'tokenize_folder', 'tokenize_files',
-           'tokenize_texts', 'tokenize_df', 'tokenize_csv', 'load_tokenized_csv', 'Tokenizer', 'SentencePieceTokenizer']
+           'tokenize_texts', 'tokenize_df', 'tokenize_csv', 'load_tokenized_csv', 'Tokenizer', 'SentencePieceTokenizer',
+           'VocabReport', 'VocabInspector']
 
 # %% ../../nbs/30_text.core.ipynb 5
 import html
@@ -379,3 +380,116 @@ class SentencePieceTokenizer():#TODO: pass the special tokens symbol to sp
 
 # %% ../../nbs/30_text.core.ipynb 77
 SubwordTokenizer = SentencePieceTokenizer
+
+# %% ../../nbs/30_text.core.ipynb 80
+class VocabReport:
+    "Result of `VocabInspector.inspect`: token counts plus vocabulary coverage / OOV statistics for a corpus."
+    def __init__(self, token_counts, vocab):
+        store_attr('token_counts,vocab')
+        self.vocab_set = set(vocab)
+        self.total_tokens = sum(token_counts.values())
+        self.unique_tokens = len(token_counts)
+        self.in_vocab_tokens = sum(c for t,c in token_counts.items() if t in self.vocab_set)
+        self.oov_tokens = self.total_tokens - self.in_vocab_tokens
+
+    @property
+    def coverage(self):
+        "Fraction of token *occurrences* present in `vocab` (0.0 for an empty corpus)."
+        return self.in_vocab_tokens/self.total_tokens if self.total_tokens else 0.0
+
+    @property
+    def oov_rate(self):
+        "Fraction of token *occurrences* missing from `vocab` (`1-coverage`; 0.0 for an empty corpus)."
+        return self.oov_tokens/self.total_tokens if self.total_tokens else 0.0
+
+    @property
+    def oov_types(self):
+        "Set of distinct corpus token strings not present in `vocab`."
+        return {t for t in self.token_counts if t not in self.vocab_set}
+
+    @property
+    def unique_coverage(self):
+        "Fraction of distinct corpus token *types* present in `vocab` (0.0 for an empty corpus)."
+        if not self.unique_tokens: return 0.0
+        in_vocab_types = self.unique_tokens - len(self.oov_types)
+        return in_vocab_types/self.unique_tokens
+
+    def most_common(self, n=None):
+        "The `n` most common `(token, count)` pairs, most frequent first (delegates to `Counter.most_common`)."
+        return self.token_counts.most_common(n)
+
+    def __repr__(self):
+        return (f'VocabReport(coverage={self.coverage:.4f}, oov_rate={self.oov_rate:.4f}, '
+                f'total_tokens={self.total_tokens}, unique_tokens={self.unique_tokens})')
+
+
+# %% ../../nbs/30_text.core.ipynb 81
+class VocabInspector:
+    "Tokenizer-agnostic vocabulary inspector: measures how well `vocab` covers a corpus tokenized by `tokenizer`."
+    def __init__(self, tokenizer, vocab):
+        self.tokenizer = tokenizer
+        self.vocab = list(vocab)
+        self.vocab_set = set(self.vocab)
+        # Tokenizer calling convention ('batch' or 'string'), detected ONCE on the first
+        # non-empty text and then fixed for the life of this inspector. `None` until detected.
+        self._mode = None
+
+    @staticmethod
+    def _as_tokens(obj):
+        "If `obj` is an iterable of tokens (and not a bare string) return it as a list, else `None`."
+        if obj is None or isinstance(obj, str): return None
+        try: return list(obj)
+        except TypeError: return None
+
+    def _detect_mode(self, text):
+        "Probe `tokenizer` ONCE on `text` to decide its calling convention; cache and return the result."
+        # fastai tokenizers (Tokenizer, WordTokenizer, SentencePieceTokenizer, Transform) are batch
+        # callables: `tok([text])` yields one iterable-of-tokens per input string. A plain per-string
+        # tokenizer (e.g. `str.split`) instead either raises on a list argument or returns something
+        # whose first element is a bare string. We probe the batch convention: if `first(tok([text]))`
+        # is a non-string iterable of tokens, this tokenizer is 'batch'; otherwise it is 'string'.
+        # The probe is the ONLY place a batch-call exception is tolerated, and only because a raised
+        # error here is the designed signal that the tokenizer is not batch-style. After this returns,
+        # `_tokenize` commits to one convention and never masks errors again (see `_tokenize`).
+        try:
+            toks = self._as_tokens(first(self.tokenizer([text])))
+        except Exception:
+            toks = None
+        self._mode = 'batch' if toks is not None else 'string'
+        return self._mode
+
+    def _tokenize(self, text):
+        "Return the tokens of a single `text` using the detected (and then fixed) tokenizer convention."
+        # Lazily detect the convention on the first non-empty text; an empty string is a poor probe
+        # (a batch tokenizer yields a bare '' for it, indistinguishable from a per-string result) so we
+        # defer detection until we see real content. Until a mode is fixed, an empty text has no tokens.
+        if self._mode is None:
+            if not text: return []
+            self._detect_mode(text)
+        if self._mode == 'batch':
+            # Batch convention only: `tok([text])` -> one iterable-of-tokens. Exceptions are NOT caught
+            # here. If a genuine batch tokenizer raises on a specific input, that error propagates (fail
+            # loudly) instead of being silently re-routed through the wrong convention and mis-counted.
+            toks = self._as_tokens(first(self.tokenizer([text])))
+            # A bare-string first element (e.g. the batch tokenizer's output for an empty input) carries
+            # no tokens; treat it as empty rather than char-splitting the string.
+            return toks if toks is not None else []
+        # String convention only: `tok(text)` returns an iterable of tokens directly. A bare string is a
+        # single token (not char-split); anything else is materialized as a list of tokens.
+        out = self.tokenizer(text)
+        if isinstance(out, str): return [out]
+        return list(out)
+
+    def inspect(self, corpus, special_toks=None):
+        """Tokenize `corpus` (an iterable of strings) and return a `VocabReport`.
+
+        Any token listed in `special_toks` is dropped BEFORE counting, so such tokens are excluded
+        from `total_tokens`, `coverage`, and `oov_rate` entirely (not merely from OOV accounting).
+        """
+        skip = set(special_toks) if special_toks is not None else set()
+        counts = Counter()
+        for text in corpus:
+            toks = self._tokenize(text)
+            counts.update(t for t in toks if t not in skip)
+        return VocabReport(counts, self.vocab)
+

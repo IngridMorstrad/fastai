@@ -126,3 +126,7 @@ venv.bak/
 .DS_Store
 _docs/
 
+# Local nbdev-sync / test scaffolding (not part of the library)
+.mplcache/
+.venv_build_constraints.txt
+

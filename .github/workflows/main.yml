@@ -26,8 +26,15 @@ jobs:
       - name: Install dependencies
         run: |
           pip install "setuptools<72" wheel
-          pip install --no-build-isolation git+https://github.com/fastai/fastcore.git@master
-          pip install --no-build-isolation git+https://github.com/fastai/nbdev.git@main
+          # Pin the full nbdev toolchain to a mutually-compatible, importable SET.
+          # nbdev 2.3.13 does not cap its fastcore/execnb deps, so an unpinned install
+          # (or fastcore@master) resolves to versions whose import chain is broken for
+          # this nbdev: fastcore@master drops `Param` from fastcore.script and a newer
+          # execnb drops execnb.nbio, so `python -m nbdev.export` crashes at import time.
+          # These three are the versions nbdev 2.3.13 shipped against on PyPI and import
+          # cleanly together (verified: nbdev.doclinks + execnb.nbio + fastcore.script.Param).
+          # Pin all three in one resolve so pip cannot upgrade fastcore past 1.5.29.
+          pip install --no-build-isolation fastcore==1.5.29 execnb==0.1.5 nbdev==2.3.13
           pip install --no-deps -e .
       - name: Check nbdev sync
         run: |
