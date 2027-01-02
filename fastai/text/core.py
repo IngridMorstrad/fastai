@@ -324,7 +324,7 @@ class SentencePieceTokenizer():#TODO: pass the special tokens symbol to sp
     "SentencePiece tokenizer for `lang`"
     def __init__(self, lang='en', special_toks=None, sp_model=None, vocab_sz=None, max_vocab_sz=30000,
                  model_type='unigram', char_coverage=None, cache_dir='tmp'):
-        try: from sentencepiece import SentencePieceTrainer,SentencePieceProcessor
+        try: from sentencepiece import SentencePieceProcessor
         except ImportError:
             raise Exception('sentencepiece module is missing: run `pip install sentencepiece!=0.1.90,!=0.1.91`')
         self.sp_model,self.cache_dir = sp_model,Path(cache_dir)
